@@ -31,7 +31,12 @@ object SimilitudPar {
    * Une dos índices. Cuando un fragmento está en los dos, el conjunto
    * resultante es la unión de los dos conjuntos de documentos.
    */
-  def fusionar(i1: Indice, i2: Indice): Indice = ???
+  def fusionar(i1: Indice, i2: Indice): Indice = {
+    val (mayor, menor) = if (i1.size >= i2.size) (i1, i2) else (i2, i1)
+    menor.foldLeft(mayor) { case (acc, (frag, docs)) =>
+      acc.updated(frag, acc.getOrElse(frag, Set.empty[Int]) ++ docs)
+    }
+  }
 
   /**
    * Construye el índice de cada mitad en paralelo y los fusiona.
@@ -40,13 +45,37 @@ object SimilitudPar {
    * empieza en cero, así que sus documentos quedan desplazados respecto del
    * corpus completo, y nada en los tipos lo advierte.
    */
-  def indiceInvertidoPar(hs: Vector[Huella]): Indice = ???
+  def indiceInvertidoPar(hs: Vector[Huella]): Indice =
+    if (hs.length <= 1) indiceInvertido(hs)
+    else {
+      val mitad = hs.length / 2
+      val (izq, der) = hs.splitAt(mitad)
+      val (idxIzq, idxDer) = parallel(
+        indiceInvertidoPar(izq),
+        indiceInvertidoPar(der)
+      )
+      val idxDerDesplazado = idxDer.map {
+        case (frag, docs) => (frag, docs.map(_ + mitad))
+      }
+      fusionar(idxIzq, idxDerDesplazado)
+    }
 
   /** La solución directa, con las huellas y las comparaciones en paralelo. */
   def detectarDirectoPar(c: Corpus, k: Int, umbral: Double, p: Int,
-                         corte: Int): Vector[Medicion] = ???
+                         corte: Int): Vector[Medicion] = {
+    val hs = huellasPar(c, k)
+    val ps = parejas(c.length)
+    val ss = similitudesPar(hs, ps, corte)
+    ranking(ss, umbral, p)
+  }
 
   /** La solución con índice, con las tres etapas en paralelo. */
   def detectarConIndicePar(c: Corpus, k: Int, umbral: Double, p: Int,
-                           corte: Int): Vector[Medicion] = ???
+                           corte: Int): Vector[Medicion] = {
+    val hs = huellasPar(c, k)
+    val idx = indiceInvertidoPar(hs)
+    val ps = parejasCandidatas(idx)
+    val ss = similitudesPar(hs, ps, corte)
+    ranking(ss, umbral, p)
+  }
 }
