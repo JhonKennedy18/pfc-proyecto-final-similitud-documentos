@@ -4,6 +4,7 @@ import org.scalatest.funsuite.AnyFunSuite
 import org.junit.runner.RunWith
 import org.scalatestplus.junit.JUnitRunner
 import Similitud._
+import SimilitudPar._
 
 @RunWith(classOf[JUnitRunner])
 class SimilitudPropiosTest extends AnyFunSuite {
@@ -587,4 +588,52 @@ class SimilitudPropiosTest extends AnyFunSuite {
         detectarConIndice(c, 3, 0.05, 100))
     }
   }
+
+  // Test de fusionar
+  test("fusionar - caso propio 1: une índices con fragmentos disjuntos preservando todas las claves") {
+    val i1: Indice = Map(Vector("sol", "radiante") -> Set(0, 2))
+    val i2: Indice = Map(Vector("noche", "oscura") -> Set(1, 3))
+    val esperado: Indice = Map(
+      Vector("sol", "radiante") -> Set(0, 2),
+      Vector("noche", "oscura") -> Set(1, 3)
+    )
+    assert(fusionar(i1, i2) == esperado)
+  }
+
+  test("fusionar - caso propio 2: realiza la unión de conjuntos cuando ambos índices comparten fragmentos") {
+    val compartido = Vector("algoritmo", "eficiente")
+    val i1: Indice = Map(compartido -> Set(0, 1), Vector("red", "neuronal") -> Set(0))
+    val i2: Indice = Map(compartido -> Set(1, 4, 7), Vector("base", "datos") -> Set(4))
+
+    val res = fusionar(i1, i2)
+    assert(res(compartido) == Set(0, 1, 4, 7))
+    assert(res(Vector("red", "neuronal")) == Set(0))
+    assert(res(Vector("base", "datos")) == Set(4))
+    assert(res.size == 3)
+  }
+
+  test("fusionar - caso propio 3: cumple elemento neutro con índice vacío a izquierda y derecha") {
+    val idx: Indice = Map(Vector("estructura", "inmutable") -> Set(2, 5))
+    val vacio: Indice = Map.empty[Fragmento, Set[Int]]
+
+    assert(fusionar(idx, vacio) == idx)
+    assert(fusionar(vacio, idx) == idx)
+    assert(fusionar(vacio, vacio) == vacio)
+  }
+
+  test("fusionar - caso propio 4: verifica propiedad conmutativa fusionar(i1, i2) == fusionar(i2, i1)") {
+    val i1: Indice = Map(Vector("p1", "p2") -> Set(0, 3), Vector("p3", "p4") -> Set(1))
+    val i2: Indice = Map(Vector("p1", "p2") -> Set(2, 3), Vector("p5", "p6") -> Set(4))
+
+    assert(fusionar(i1, i2) == fusionar(i2, i1))
+  }
+
+  test("fusionar - caso propio 5: verifica propiedad asociativa en la fusión de tres índices") {
+    val i1: Indice = Map(Vector("a") -> Set(0), Vector("b") -> Set(1))
+    val i2: Indice = Map(Vector("a") -> Set(2), Vector("c") -> Set(3))
+    val i3: Indice = Map(Vector("b") -> Set(4), Vector("c") -> Set(0, 4))
+
+    assert(fusionar(fusionar(i1, i2), i3) == fusionar(i1, fusionar(i2, i3)))
+  }
+
 }
