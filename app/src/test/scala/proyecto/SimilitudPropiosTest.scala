@@ -10,6 +10,7 @@ import SimilitudPar._
 class SimilitudPropiosTest extends AnyFunSuite {
 
   val eps = 1e-9
+
   def frag(ws: String*): Fragmento = Vector(ws: _*)
 
   // normalizar
@@ -745,6 +746,62 @@ class SimilitudPropiosTest extends AnyFunSuite {
       ("c1", normalizar("una"))
     )
     assert(detectarDirectoPar(cortos, k = 3, umbral = 0.1, p = 5, corte = 2) == Vector.empty[Medicion])
+  }
+
+  // -------------- Pruebas para detectarConIndicePar
+
+  test("detectarConIndicePar - caso propio 1: coincide exactamente con detectarConIndice y detectarDirectoPar en corpusClima") {
+
+    val corpusClima: Corpus = Vector(
+      ("cl0", normalizar("la tormenta electrica cubrio toda la ciudad anoche")),
+      ("cl1", normalizar("la tormenta electrica cubrio toda la costa norte")),
+      ("cl2", normalizar("el viento frio sopla fuerte desde la montaña")),
+      ("cl3", normalizar("el viento frio sopla fuerte sobre el valle"))
+    )
+
+    val resIdxPar = detectarConIndicePar(corpusClima, k = 3, umbral = 0.3, p = 5, corte = 2)
+    val resIdxSec = detectarConIndice(corpusClima, k = 3, umbral = 0.3, p = 5)
+    val resDirPar = detectarDirectoPar(corpusClima, k = 3, umbral = 0.3, p = 5, corte = 2)
+
+    assert(resIdxPar == resIdxSec)
+    assert(resIdxPar == resDirPar)
+    assert(resIdxPar.length == 2)
+  }
+
+  test("detectarConIndicePar - caso propio 2: con corpusConCopias (n = 35) ejercita índice paralelo y ubica la copia primera") {
+    val corpus = corpusConCopias(n = 35, t = 50, v = 180, c = 1, f = 0.85)
+    val resIdxPar = detectarConIndicePar(corpus, k = 3, umbral = 0.1, p = 5, corte = 8)
+    val resIdxSec = detectarConIndice(corpus, k = 3, umbral = 0.1, p = 5)
+
+    assert(resIdxPar.nonEmpty)
+    assert(resIdxPar.head._1 == 0 && resIdxPar.head._2 == 35)
+    assert(resIdxPar == resIdxSec)
+  }
+
+  test("detectarConIndicePar - caso propio 3: equivalencia extensional con detectarDirectoPar en corpus de 50 documentos") {
+    val corpus = corpusConCopias(n = 40, t = 30, v = 25, c = 10, f = 0.65)
+    val directoPar = detectarDirectoPar(corpus, k = 3, umbral = 0.05, p = 20, corte = 16)
+    val indicePar = detectarConIndicePar(corpus, k = 3, umbral = 0.05, p = 20, corte = 16)
+
+    assert(indicePar == directoPar)
+  }
+
+  test("detectarConIndicePar - caso propio 4: invarianza ante distintos valores de corte (1, 4, 16, 64)") {
+    val corpus = corpusConCopias(n = 30, t = 25, v = 20, c = 5, f = 0.7)
+    val esperado = detectarConIndice(corpus, k = 3, umbral = 0.1, p = 10)
+
+    List(1, 4, 16, 64).foreach { c =>
+      assert(detectarConIndicePar(corpus, k = 3, umbral = 0.1, p = 10, corte = c) == esperado)
+    }
+  }
+
+  test("detectarConIndicePar - caso propio 5: documentos completamente disjuntos devuelven vector vacío") {
+    val disjuntos: Corpus = Vector(
+      ("d0", normalizar("mercurio venus tierra marte")),
+      ("d1", normalizar("jupiter saturno urano neptuno")),
+      ("d2", normalizar("alfa beta gamma delta"))
+    )
+    assert(detectarConIndicePar(disjuntos, k = 2, umbral = 0.01, p = 5, corte = 2) == Vector.empty[Medicion])
   }
 
 }
