@@ -686,5 +686,65 @@ class SimilitudPropiosTest extends AnyFunSuite {
 
     assert(indiceInvertidoPar(hs) == indiceInvertido(hs))
   }
+  // -------------------- Pruebas detectarDirectoPar
+
+  test("detectarDirectoPar - caso propio 1: calcula similitudes exactas y ordena parejas en corpusClima") {
+    val corpusClima: Corpus = Vector(
+      ("cl0", normalizar("la tormenta electrica cubrio toda la ciudad anoche")),
+      ("cl1", normalizar("la tormenta electrica cubrio toda la costa norte")),
+      ("cl2", normalizar("el viento frio sopla fuerte desde la montaña")),
+      ("cl3", normalizar("el viento frio sopla fuerte sobre el valle"))
+    )
+
+    val resPar = detectarDirectoPar(corpusClima, k = 3, umbral = 0.3, p = 5, corte = 2)
+    val resSec = detectarDirecto(corpusClima, k = 3, umbral = 0.3, p = 5)
+
+    assert(resPar == resSec)
+    assert(resPar.length == 2)
+    assert(resPar(0) == (0, 1, 0.5))
+    assert(resPar(1)._1 == 2 && resPar(1)._2 == 3 && math.abs(resPar(1)._3 - (1.0 / 3.0)) < eps)
+  }
+
+  test("detectarDirectoPar - caso propio 2: con corpusConCopias ubica la pareja copiada en el primer lugar del ranking") {
+    val corpus = corpusConCopias(n = 12, t = 45, v = 150, c = 1, f = 0.85)
+    val resPar = detectarDirectoPar(corpus, k = 3, umbral = 0.1, p = 5, corte = 4)
+    val resSec = detectarDirecto(corpus, k = 3, umbral = 0.1, p = 5)
+
+    assert(resPar.nonEmpty)
+    assert(resPar.head._1 == 0 && resPar.head._2 == 12)
+    assert(resPar == resSec)
+  }
+
+  test("detectarDirectoPar - caso propio 3: invarianza ante distintos valores de corte (1, 4, 16, 64)") {
+    val corpus = corpusConCopias(n = 18, t = 25, v = 30, c = 4, f = 0.7)
+    val esperado = detectarDirecto(corpus, k = 3, umbral = 0.05, p = 10)
+
+    List(1, 4, 16, 64).foreach { c =>
+      assert(detectarDirectoPar(corpus, k = 3, umbral = 0.05, p = 10, corte = c) == esperado)
+    }
+  }
+
+  test("detectarDirectoPar - caso propio 4: desempata deterministamente por índice (i, j) y trunca a p") {
+    val textoBase = normalizar("ingenieria de sistemas computacionales")
+    val corpus: Corpus = Vector(
+      ("a0", textoBase),
+      ("a1", textoBase),
+      ("a2", textoBase),
+      ("a3", textoBase)
+    )
+    val resPar = detectarDirectoPar(corpus, k = 2, umbral = 0.9, p = 3, corte = 2)
+
+    assert(resPar == Vector((0, 1, 1.0), (0, 2, 1.0), (0, 3, 1.0)))
+  }
+
+  test("detectarDirectoPar - caso propio 5: corpus vacío o con documentos más cortos que k devuelve vector vacío") {
+    assert(detectarDirectoPar(Vector.empty[Documento], k = 3, umbral = 0.1, p = 5, corte = 2) == Vector.empty[Medicion])
+
+    val cortos: Corpus = Vector(
+      ("c0", normalizar("dos palabras")),
+      ("c1", normalizar("una"))
+    )
+    assert(detectarDirectoPar(cortos, k = 3, umbral = 0.1, p = 5, corte = 2) == Vector.empty[Medicion])
+  }
 
 }
