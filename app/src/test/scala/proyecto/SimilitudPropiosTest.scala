@@ -589,7 +589,7 @@ class SimilitudPropiosTest extends AnyFunSuite {
     }
   }
 
-  // Test de fusionar
+  // ------------------------------ Test de fusionar
   test("fusionar - caso propio 1: une índices con fragmentos disjuntos preservando todas las claves") {
     val i1: Indice = Map(Vector("sol", "radiante") -> Set(0, 2))
     val i2: Indice = Map(Vector("noche", "oscura") -> Set(1, 3))
@@ -634,6 +634,57 @@ class SimilitudPropiosTest extends AnyFunSuite {
     val i3: Indice = Map(Vector("b") -> Set(4), Vector("c") -> Set(0, 4))
 
     assert(fusionar(fusionar(i1, i2), i3) == fusionar(i1, fusionar(i2, i3)))
+  }
+
+  // ------------------------------ Test de indiceInvertidoPar
+
+  test("indiceInvertidoPar - caso propio 1: vector vacío y de un solo elemento devuelven resultado exacto") {
+    assert(indiceInvertidoPar(Vector.empty[Huella]) == Map.empty[Fragmento, Set[Int]])
+
+    val unaHuella: Vector[Huella] = Vector(Set(Vector("unico", "fragmento")))
+    assert(indiceInvertidoPar(unaHuella) == Map(Vector("unico", "fragmento") -> Set(0)))
+  }
+
+  test("indiceInvertidoPar - caso propio 2: supera el umbral de corte (n = 40) y corrige el desplazamiento en ambas mitades") {
+    val ancla = Vector("marca", "transversal")
+    // 40 documentos (> corte = 16) para forzar partición paralela y desplazamiento (+ mitad)
+    val hs: Vector[Huella] = Vector.tabulate(40) { i =>
+      if (i == 0 || i == 19 || i == 20 || i == 39)
+        Set(ancla, Vector(s"doc_$i", "extra"))
+      else
+        Set(Vector(s"doc_$i", "unico"))
+    }
+    val idxPar = indiceInvertidoPar(hs)
+
+    assert(idxPar(ancla) == Set(0, 19, 20, 39))
+    assert(idxPar == indiceInvertido(hs))
+  }
+
+  test("indiceInvertidoPar - caso propio 3: maneja tamaños impares grandes (n = 37) con mitades asimétricas") {
+    val corpusImpar = corpusAlAzar(n = 37, t = 18, v = 6)
+    val hs = huellas(corpusImpar, 3)
+
+    assert(indiceInvertidoPar(hs) == indiceInvertido(hs))
+  }
+
+  test("indiceInvertidoPar - caso propio 4: maneja huellas vacías intercaladas en corpus grande (n = 25)") {
+    val comun = Vector("bloque", "comun")
+    val hs: Vector[Huella] = Vector.tabulate(25) { i =>
+      if (i % 5 == 0) Set.empty[Fragmento]
+      else if (i % 2 == 0) Set(comun, Vector(s"par_$i", "texto"))
+      else Set(Vector(s"impar_$i", "texto"))
+    }
+    val idxPar = indiceInvertidoPar(hs)
+
+    assert(!idxPar.values.flatten.exists(_ % 5 == 0))
+    assert(idxPar == indiceInvertido(hs))
+  }
+
+  test("indiceInvertidoPar - caso propio 5: equivalencia exacta con indiceInvertido en corpus de 100 documentos con copias") {
+    val corpus = corpusConCopias(n = 80, t = 30, v = 12, c = 20, f = 0.75)
+    val hs = huellas(corpus, 3)
+
+    assert(indiceInvertidoPar(hs) == indiceInvertido(hs))
   }
 
 }
