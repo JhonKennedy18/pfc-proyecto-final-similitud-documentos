@@ -17,7 +17,19 @@ import Similitud._
 object SimilitudPar {
 
   /** Resume las dos mitades del corpus en paralelo. */
-  def huellasPar(c: Corpus, k: Int): Vector[Huella] = ???
+  def huellasPar(c: Corpus, k: Int): Vector[Huella] = {
+    val corte = math.max(1, c.length / 8)
+
+    def construir(sub: Corpus): Vector[Huella] =
+      if (sub.length <= corte) huellas(sub, k)
+      else {
+        val (izq, der) = sub.splitAt(sub.length / 2)
+        val (hIzq, hDer) = parallel(construir(izq), construir(der))
+        hIzq ++ hDer
+      }
+
+    construir(c)
+  }
 
   /**
    * Dividir y vencer sobre el vector de parejas: por debajo de `corte` se
@@ -25,7 +37,14 @@ object SimilitudPar {
    * calculan en paralelo. El orden de las mediciones es el de `ps`.
    */
   def similitudesPar(hs: Vector[Huella], ps: Vector[Pareja],
-                     corte: Int): Vector[Medicion] = ???
+                     corte: Int): Vector[Medicion] =
+    if (ps.length <= math.max(1, corte)) similitudes(hs, ps)
+    else {
+      val (izq, der) = ps.splitAt(ps.length / 2)
+      val (mIzq, mDer) = parallel(similitudesPar(hs, izq, corte),
+        similitudesPar(hs, der, corte))
+      mIzq ++ mDer
+    }
 
   /**
    * Une dos índices. Cuando un fragmento está en los dos, el conjunto
