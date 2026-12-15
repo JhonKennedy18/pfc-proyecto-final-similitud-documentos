@@ -804,4 +804,103 @@ class SimilitudPropiosTest extends AnyFunSuite {
     assert(detectarConIndicePar(disjuntos, k = 2, umbral = 0.01, p = 5, corte = 2) == Vector.empty[Medicion])
   }
 
+  // ---------------------------------------------------------------------------
+  // Pruebas propias de huellasPar y similitudesPar
+  // ---------------------------------------------------------------------------
+
+  test("huellasPar 1: corpus vacío y de un documento devuelven resultado exacto") {
+    assert(huellasPar(Vector.empty[Documento], 3) == Vector.empty[Huella])
+
+    val unico: Corpus = Vector(("solo", normalizar("programacion funcional en scala")))
+    assert(huellasPar(unico, 2) == huellas(unico, 2))
+    assert(huellasPar(unico, 2).head.size == 3)
+  }
+
+  test("huellasPar 2: corpus grande (n = 40) supera el corte interno y conserva el orden") {
+    val c = corpusAlAzar(n = 40, t = 25, v = 8)
+    val resPar = huellasPar(c, 3)
+    val resSec = huellas(c, 3)
+
+    assert(resPar.length == 40)
+    assert(resPar == resSec)
+  }
+
+  test("huellasPar 3: tamaño impar de documentos (n = 27) con mitades asimétricas") {
+    val c = corpusConCopias(n = 20, t = 30, v = 10, c = 7, f = 0.6)
+    assert(huellasPar(c, 4) == huellas(c, 4))
+  }
+
+  test("huellasPar 4: maneja documentos más cortos que k y documentos vacíos intercalados") {
+    val c: Corpus = Vector.tabulate(20) { i =>
+      if (i % 4 == 0) (s"vacio_$i", Vector.empty[String])
+      else if (i % 4 == 1) (s"corto_$i", Vector("una", "dos"))
+      else (s"normal_$i", Vector("alpha", "beta", "gamma", "delta", s"w$i"))
+    }
+    val resPar = huellasPar(c, 3)
+    assert(resPar == huellas(c, 3))
+    assert(resPar(0).isEmpty && resPar(1).isEmpty && resPar(2).size == 3)
+  }
+
+  test("huellasPar 5: documentos con repeticiones internas producen conjuntos sin duplicados") {
+    val c: Corpus = Vector.tabulate(18) { i =>
+      if (i % 2 == 0) (s"rep_$i", Vector.fill(12)("eco"))
+      else (s"mix_$i", Vector("a", "b", "a", "b", "a", "b"))
+    }
+    val resPar = huellasPar(c, 2)
+    assert(resPar == huellas(c, 2))
+    assert(resPar(0) == Set(Vector("eco", "eco")))
+    assert(resPar(1) == Set(Vector("a", "b"), Vector("b", "a")))
+  }
+
+  test("similitudesPar 1: vector de parejas vacío devuelve vector vacío") {
+    val hs = huellas(corpusAlAzar(5, 15, 5), 2)
+    assert(similitudesPar(hs, Vector.empty[Pareja], corte = 2) == Vector.empty[Medicion])
+  }
+
+  test("similitudesPar 2: conserva exactamente el orden de las parejas sin reordenarlas") {
+    val hs: Vector[Huella] = Vector(
+      Set(Vector("a"), Vector("b")),
+      Set(Vector("b"), Vector("c")),
+      Set(Vector("a"), Vector("b")),
+      Set(Vector("d"), Vector("e"))
+    )
+    val psDesordenadas = Vector((2, 3), (0, 2), (1, 3), (0, 1), (1, 2))
+    val resPar = similitudesPar(hs, psDesordenadas, corte = 1)
+    val resSec = similitudes(hs, psDesordenadas)
+
+    assert(resPar == resSec)
+    assert(resPar.map(m => (m._1, m._2)) == psDesordenadas)
+  }
+
+  test("similitudesPar 3: invarianza ante distintos valores de corte (1, 4, 16, 64, 500)") {
+    val c = corpusConCopias(n = 25, t = 30, v = 15, c = 5, f = 0.7)
+    val hs = huellas(c, 3)
+    val ps = parejas(c.length) // 300 parejas
+    val esperado = similitudes(hs, ps)
+
+    List(1, 4, 16, 64, 500).foreach { corte =>
+      assert(similitudesPar(hs, ps, corte) == esperado)
+    }
+  }
+
+  test("similitudesPar 4: maneja corte <= 0 sin entrar en recursión infinita") {
+    val hs: Vector[Huella] = Vector(Set(Vector("x")), Set(Vector("x")), Set(Vector("y")))
+    val ps = parejas(3)
+    assert(similitudesPar(hs, ps, corte = 0) == similitudes(hs, ps))
+    assert(similitudesPar(hs, ps, corte = -5) == similitudes(hs, ps))
+  }
+
+  test("similitudesPar 5: maneja huellas vacías e índices extremos en corpus de 30 documentos") {
+    val hs: Vector[Huella] = Vector.tabulate(30) { i =>
+      if (i % 6 == 0) Set.empty[Fragmento]
+      else Set(Vector("comun"), Vector(s"doc_$i"))
+    }
+    val ps = parejas(30) // 435 parejas
+    val resPar = similitudesPar(hs, ps, corte = 10)
+    val resSec = similitudes(hs, ps)
+
+    assert(resPar == resSec)
+    assert(resPar.head == (0, 1, 0.0))
+  }
+
 }
