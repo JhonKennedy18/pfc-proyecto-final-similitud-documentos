@@ -277,3 +277,249 @@ s_0 = (a_1, \text{List}(a_2, \ldots, a_k)) \implies a_1 = f(\text{List}(a_1))
 $k$ iteraciones, $l = \text{List}()$.
 
 Esto implica que $P_f(L) == \text{maxAux}(L.\text{head}, L.\text{tail}) == f(L)$
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+--------------------------------------------------------------------------------------------------------------------------------
+# Corrección de los algoritmos
+
+## 1. Corrección de `detectarDirecto` y `detectarConIndice`
+
+### Propiedad fundamental: Las parejas no candidatas tienen similitud cero
+
+Sea un corpus:
+
+\[
+C=\langle d_0,d_1,\ldots,d_{n-1}\rangle
+\]
+
+Y sea \(H_k(d_i)\) el conjunto de fragmentos del documento \(d_i\).
+
+Si una pareja \((i,j)\) no aparece en `parejasCandidatas`, significa que ambos documentos no comparten ningún fragmento.
+
+Por lo tanto:
+
+\[
+H_k(d_i)\cap H_k(d_j)=\emptyset
+\]
+
+### Demostración mediante Jaccard
+
+La similitud de Jaccard se define como:
+
+\[
+J(A,B)=\frac{|A\cap B|}{|A\cup B|}
+\]
+
+Como no existen fragmentos compartidos:
+
+\[
+J(H_k(d_i),H_k(d_j))
+=
+\frac{0}{|H_k(d_i)\cup H_k(d_j)|}=0
+\]
+
+Si ambas huellas están vacías, la especificación también establece que su similitud es cero.
+
+### Consecuencia sobre el ranking
+
+Para cualquier umbral estrictamente positivo:
+
+\[
+\tau>0
+\]
+
+Las parejas con similitud cero son eliminadas porque no cumplen la condición:
+
+\[
+0\geq\tau
+\]
+
+Por lo tanto, `detectarDirecto` y `detectarConIndice` producen los mismos resultados para umbrales positivos.
+
+Formalmente:
+
+\[
+\forall C,\ k\geq1,\ \tau\in(0,1],\ p\geq0:
+\]
+
+\[
+detectarDirecto(C,k,\tau,p)
+=
+detectarConIndice(C,k,\tau,p)
+\]
+
+---
+
+## 2. Corrección de `huellasPar` mediante inducción
+
+### Objetivo
+
+Demostrar que la función paralela produce exactamente el mismo resultado que su versión secuencial:
+
+\[
+huellasPar(c,k)=huellas(c,k)
+\]
+
+La demostración se realiza mediante inducción fuerte sobre el tamaño del vector.
+
+### Caso base
+
+Cuando el tamaño del subvector es menor o igual al corte:
+
+```scala
+if (sub.length <= corte)
+  huellas(sub, k)
+```
+
+Se ejecuta directamente la función secuencial.
+
+Por lo tanto:
+
+\[
+construir(sub)=huellas(sub,k)
+\]
+
+La propiedad se cumple.
+
+### Paso inductivo
+
+Supongamos que la igualdad se cumple para todos los subvectores de tamaño menor que \(m\).
+
+Para un vector de tamaño \(m\) que supera el corte, se realiza la división:
+
+```scala
+val (izq, der) = sub.splitAt(sub.length / 2)
+```
+
+Se cumple que:
+
+\[
+sub=izq++der
+\]
+
+Ambas partes tienen un tamaño menor que \(m\). Por la hipótesis de inducción:
+
+\[
+construir(izq)=huellas(izq,k)
+\]
+
+\[
+construir(der)=huellas(der,k)
+\]
+
+Al concatenar los resultados:
+
+\[
+\begin{aligned}
+construir(izq)++construir(der)
+&=huellas(izq,k)++huellas(der,k)\\
+&=huellas(sub,k)
+\end{aligned}
+\]
+
+Por lo tanto, queda demostrada la corrección de `huellasPar`.
+
+---
+
+## 3. Corrección de `similitudesPar` mediante inducción
+
+### Objetivo
+
+Demostrar que la función paralela conserva los resultados de la versión secuencial:
+
+\[
+similitudesPar(hs,ps,corte)
+=
+similitudes(hs,ps)
+\]
+
+### Caso base
+
+Cuando el número de parejas es menor o igual al corte:
+
+```scala
+if (ps.length <= math.max(1, corte))
+  similitudes(hs, ps)
+```
+
+Se ejecuta directamente la función secuencial, por lo que la igualdad se cumple.
+
+### Paso inductivo
+
+Supongamos que la propiedad se cumple para todos los vectores de parejas de tamaño menor que \(m\).
+
+Para un vector que supera el corte, se divide en dos partes:
+
+```scala
+val (izq, der) = ps.splitAt(ps.length / 2)
+```
+
+Se cumple:
+
+\[
+ps=izq++der
+\]
+
+Por la hipótesis de inducción:
+
+\[
+similitudesPar(hs,izq,corte)=similitudes(hs,izq)
+\]
+
+\[
+similitudesPar(hs,der,corte)=similitudes(hs,der)
+\]
+
+Como el cálculo de similitudes utiliza las huellas sin modificarlas, ambas partes pueden procesarse paralelamente.
+
+Al concatenar:
+
+\[
+\begin{aligned}
+similitudesPar(hs,ps,corte)
+&=similitudes(hs,izq)++similitudes(hs,der)\\
+&=similitudes(hs,ps)
+\end{aligned}
+\]
+
+La concatenación conserva el orden original de las parejas.
+
+Por lo tanto, queda demostrada la corrección de `similitudesPar`.
+
+---
+
+## 4. Casos de prueba unitarios
+
+Las pruebas se implementaron en `SimilitudPropiosTest.scala` para verificar diferentes escenarios de funcionamiento.
+
+| Función | Casos verificados |
+|---|---|
+| `detectarDirecto` | Corpus vacío y unitario, copias exactas, desempates, umbral inclusivo, fragmentos repetidos, similitud cero y corpus aleatorios. |
+| `detectarConIndice` | Corpus vacío y unitario, parejas adyacentes, truncado a `p`, documentos disjuntos, eliminación de duplicados y equivalencia con el detector directo. |
+| `huellasPar` | Corpus vacío y unitario, 40 documentos, tamaño impar de 27, documentos vacíos, documentos menores que `k` y palabras repetidas. |
+| `similitudesPar` | Vector vacío, conservación del orden, cortes 1, 4, 16, 64 y 500, cortes no positivos y huellas vacías. |
+
+Adicionalmente, se verificó la equivalencia entre `detectarDirecto` y `detectarConIndice` mediante 20 instancias aleatorias con umbrales positivos.
+
+---
+
+## 5. Conclusión
+
+Las demostraciones por inducción establecen que las funciones paralelas conservan los resultados de sus versiones secuenciales.
+
+Asimismo, la propiedad del índice invertido demuestra que las parejas sin fragmentos compartidos tienen similitud cero y pueden descartarse cuando el umbral es positivo.
+
+Finalmente, las pruebas unitarias permiten comprobar el comportamiento de los algoritmos ante diferentes tamaños de corpus, valores de corte y casos especiales.
