@@ -1,279 +1,215 @@
-# Ejemplo de informe de corrección
+## Cota superior de la cardinalidad de la huella
 
-Fundamentos de Programación Funcional y Concurrente.
-Documento realizado por el docente Juan Francisco Díaz.
+> **Teorema 1.** Sea $d = \langle id, ts \rangle$ un documento con $ts = \langle w_0, w_1, \dots, w_{t-1} \rangle$ ($\vert{}ts\vert{} = t$) y sea $k \in \mathbb{Z}^+$ con $1 \le k \le t$. Entonces:
+> $$\vert{}H_k(d)\vert{} \le t - k + 1$$
+> con igualdad $\vert{}H_k(d)\vert{} = t - k + 1$ si y solo si todos los fragmentos $g_i$ de $d$ son distintos entre sí (es decir, $d$ no repite ningún fragmento).
 
-## 1. Argumentar la corrección de programas recursivos
+### Demostración
 
-Sea $f : A \to B$ una función, y $A$ un conjunto definido recursivamente
-(recordar la definición de Matemáticas Discretas I), como por ejemplo los
-naturales o las listas.
+Por definición, la secuencia de fragmentos generada sobre $ts$ es:
+$$G_k(d) = \langle g_0, g_1, \dots, g_{t-k} \rangle$$
+donde cada fragmento $g_i = \langle w_i, w_{i+1}, \dots, w_{i+k-1} \rangle$ está indexado por una posición inicial $i \in I = \{0, 1, \dots, t - k\}$. El número total de posiciones válidas en $I$ es:
+$$\vert{}I\vert{} = (t - k) - 0 + 1 = t - k + 1$$
 
-Sea $P_f$ un programa recursivo (lineal o en árbol) desarrollado en Scala (o en
-cualquier lenguaje de programación) hecho para calcular $f$:
+Definimos la función sobreyectiva $\phi : I \to H_k(d)$ dada por $\phi(i) = g_i$. Por definición de conjunto imagen (o principio del palomar en teoría de conjuntos finitos), la cardinalidad del conjunto imagen nunca excede la cardinalidad del dominio:
+$$\vert{}H_k(d)\vert{} = \vert{}\phi(I)\vert{} \le \vert{}I\vert{} = t - k + 1$$
+
+Para la condición de igualdad:
+* **($\Rightarrow$)** Si $\vert{}H_k(d)\vert{} = t - k + 1 = \vert{}I\vert{}$, como $\phi$ es una función sobreyectiva entre dos conjuntos finitos de igual cardinalidad, $\phi$ es necesariamente inyectiva:
+  $$\forall i, j \in I : i \neq j \implies g_i \neq g_j$$
+  Por lo tanto, ningún fragmento se repite en $d$.
+* **($\Leftarrow$)** Recíprocamente, si $d$ no repite ningún fragmento, entonces $\forall i \neq j \in I, g_i \neq g_j$, lo cual significa que $\phi$ es inyectiva y, al ser sobreyectiva sobre $H_k(d)$, constituye una biyección. En consecuencia, $\vert{}H_k(d)\vert{} = \vert{}I\vert{} = t - k + 1$. $\blacksquare$
+
+*(Nota: Para $t < k$, $I = \emptyset \implies \vert{}H_k(d)\vert{} = 0$, mientras que para $k \ge 1$ la implementación `fragmentos(ts, k)` retorna `Vector()`, cumpliendo $0 \le 0$).*
+
+---
+
+## Equivalencia de rankings entre búsqueda directa e índice invertido
+
+> **Teorema 2.** Sea $C = \langle d_0, \dots, d_{n-1} \rangle$ un corpus y sean $H_k(d_0), \dots, H_k(d_{n-1})$ sus huellas. Si una pareja $(i, j)$ con $0 \le i < j < n$ no es candidata según el índice invertido $I_k(C)$, entonces $J(H_k(d_i), H_k(d_j)) = 0$. En consecuencia, para todo umbral $\tau > 0$ y tope $p \ge 1$:
+> $$\text{detectarDirecto}(C, k, \tau, p) == \text{detectarConIndice}(C, k, \tau, p)$$
+
+### Demostración
+
+Por definición del índice invertido:
+$$I_k(C) = \{ g \mapsto \{ m \mid g \in H_k(d_m) \} \}$$
+
+Una pareja $(i, j)$ con $i < j$ es candidata si y solo si:
+$$\exists g : \{i, j\} \subseteq I_k(C)[g] \iff \exists g : (g \in H_k(d_i) \land g \in H_k(d_j)) \iff H_k(d_i) \cap H_k(d_j) \neq \emptyset$$
+
+Por contraposición lógica, si $(i, j)$ no es candidata, entonces:
+$$\neg (\exists g : \{i, j\} \subseteq I_k(C)[g]) \iff H_k(d_i) \cap H_k(d_j) = \emptyset \implies \vert{}H_k(d_i) \cap H_k(d_j)\vert{} = 0$$
+
+Sustituyendo en la definición del Índice de Jaccard:
+$$J(H_k(d_i), H_k(d_j)) = \frac{\vert{}H_k(d_i) \cap H_k(d_j)\vert{}}{\vert{}H_k(d_i) \cup H_k(d_j)\vert{}} = \frac{0}{\vert{}H_k(d_i) \cup H_k(d_j)\vert{}} = 0$$
+
+Ahora, sea $P_{\text{all}} = \{ (i, j) \mid 0 \le i < j < n \}$ el conjunto de todas las parejas evaluadas por `detectarDirecto` y $P_{\text{cand}} \subseteq P_{\text{all}}$ el subconjunto de parejas candidatas evaluadas por `detectarConIndice`. Todo elemento en la diferencia $P_{\text{all}} \setminus P_{\text{cand}}$ posee similitud $0$.
+
+Dado que el filtro de ranking exige la condición estricta $\text{sim} \ge \tau$ con $\tau > 0$:
+$$\forall (i, j) \in P_{\text{all}} \setminus P_{\text{cand}} : J(H_k(d_i), H_k(d_j)) = 0 < \tau$$
+
+Por tanto, el subconjunto de mediciones que superan el umbral $\tau > 0$ es idéntico en ambas funciones. Como `ranking` ordena de forma determinista mediante la clave total `(-sim, i, j)` y toma los primeros $p$ elementos, ambas funciones producen exactamente el mismo resultado. $\blacksquare$
+
+```mermaid
+graph LR
+    A["Todas las parejas P_all<br/>n(n-1)/2"] --> B["Parejas Candidatas P_cand<br/>H_k(d_i) ∩ H_k(d_j) ≠ ∅"]
+    A --> C["Parejas Descartadas<br/>H_k(d_i) ∩ H_k(d_j) = ∅"]
+    C --> D["J = 0 < τ (para todo τ > 0)<br/>Filtradas en ranking"]
+    B --> E["Filtro sim ≥ τ y orden (-sim, i, j)"]
+    D -.->|"No aportan elementos"| E
+    E --> F["Ranking R idéntico"]
+```
+
+---
+
+## Corrección de `indiceInvertido` (Versión Secuencial)
+
+La función `indiceInvertido` se implementa mediante dos ciclos iterativos anidados expresados con `foldLeft`:
 
 ```scala
-def Pf(a: A): B = { // Pf recibe a de tipo A, y devuelve f(a) de tipo B
-  ...
-}
-```
-
-¿Cómo argumentar que $P_f(a)$ siempre devuelve $f(a)$ como respuesta? Es decir,
-¿cómo argumentar que $P_f$ es correcto con respecto a su especificación?
-
-La respuesta es sencilla: demostrando el siguiente teorema.
-
-```math
-\forall a \in A : P_f(a) == f(a)
-```
-
-Cuando uno tiene que demostrar que algo se cumple para todos los elementos de
-un conjunto definido recursivamente, es natural usar inducción estructural. En
-términos prácticos, esto significa demostrar que:
-
-- Para cada valor básico $a$ de $A$, se tiene que $P_f(a) == f(a)$.
-- Para cada valor $a \in A$ construido recursivamente a partir de otro(s)
-  valor(es) $a' \in A$, se tiene que
-  $P_f(a') == f(a') \rightarrow P_f(a) == f(a)$. (Esta es la hipótesis de
-  inducción).
-
-### Ejemplo: factorial recursivo
-
-Sea $f : \mathbb{N} \to \mathbb{N}$ la función que calcula el factorial de un
-número natural, es decir, $f(n) = n!$. Y sea $P_f$ el siguiente programa en
-Scala:
-
-```scala
-def Pf(n: Int): Int = { // Pf recibe n de tipo Int, y devuelve n! de tipo Int
-  if (n == 0) 1 else n * Pf(n - 1)
-}
-```
-
-Vamos a demostrar que $\forall n \in \mathbb{N} : P_f(n) == n!$
-
-**Caso base:** $n = 0$
-
-```math
-P_f(0) \rightarrow \text{if } (0 == 0)\ 1 \text{ else } 0 \ast P_f(-1) \rightarrow 1
-```
-
-Por otro lado, $f(0) = 0! = 1$. Entonces $P_f(0) == f(0)$.
-
-**Caso de inducción:** $n = k + 1$, $k \geq 0$. Hay que demostrar:
-$P_f(k) == f(k) \rightarrow P_f(k + 1) == f(k + 1)$
-
-```math
-P_f(k+1) \rightarrow \text{if } (k+1 == 0)\ 1 \text{ else } (k+1) \ast P_f(k) \rightarrow (k+1) \ast P_f(k)
-```
-
-Usando la hipótesis de inducción (HI):
-
-```math
-\rightarrow (k+1) \ast k! = (k+1)!
-```
-
-Por lo tanto, $P_f(k + 1) == f(k + 1)$.
-
-Concluimos por inducción que $\forall n \in \mathbb{N} : P_f(n) == n!$
-
-### Ejemplo: el máximo de una lista
-
-Sea $f : \text{List}[\mathbb{N}] \to \mathbb{N}$ la función que calcula el
-máximo de una lista de enteros positivos, no vacía. Y sea $P_f$ el siguiente
-programa en Scala:
-
-```scala
-def maxLin(l: List[Int]): Int = {
-  if (l.tail.isEmpty) l.head
-  else math.max(maxLin(l.tail), l.head)
-}
-```
-
-Demostraremos que:
-
-```math
-\forall n \in \mathbb{N} \setminus \{0\} : P_f(\text{List}(a_1, a_2, \ldots, a_n)) == f(\text{List}(a_1, a_2, \ldots, a_n))
-```
-
-**Caso base:** $n = 1$
-
-```math
-P_f(\text{List}(a_1)) \rightarrow \text{if } \text{List}(a_1).\text{tail.isEmpty then } \text{List}(a_1).\text{head else } \ldots \rightarrow \text{List}(a_1).\text{head} \rightarrow a_1
-```
-
-Por otro lado, $f(\text{List}(a_1)) = a_1$. Entonces
-$P_f(\text{List}(a_1)) == f(\text{List}(a_1))$.
-
-**Caso de inducción:** $n = k + 1$, $k \geq 1$. Se debe demostrar:
-
-```math
-P_f(\text{List}(b_1, b_2, \ldots, b_k)) == f(\text{List}(b_1, b_2, \ldots, b_k)) \rightarrow P_f(\text{List}(a_1, a_2, \ldots, a_{k+1})) == f(\text{List}(a_1, a_2, \ldots, a_{k+1}))
-```
-
-Empecemos por calcular qué devuelve $P_f$ usando el modelo de sustitución:
-
-```math
-P_f(L) \rightarrow \text{if } L.\text{tail.isEmpty then } L.\text{head else math.max}(P_f(L.\text{tail}), L.\text{head})
-```
-
-```math
-\rightarrow \text{math.max}(P_f(\text{List}(a_2, \ldots, a_{k+1})), a_1)
-```
-
-Sea $b = P_f(\text{List}(a_2, \ldots, a_{k+1}))$; por la hipótesis de
-inducción, $b = f(\text{List}(a_2, \ldots, a_{k+1}))$. Hay dos posibilidades:
-
-- Si $\text{math.max}(b, a_1) = b$, entonces $b \geq a_1$ y
- $b == f(\text{List}(a_1, a_2, \ldots, a_{k+1}))$.
-- Si $\text{math.max}(b, a_1) = a_1$, entonces $a_1 \geq b$ y
- $a_1 == f(\text{List}(a_1, a_2, \ldots, a_{k+1}))$.
-
-Por lo tanto, $P_f(L) == f(L)$.
-
-Concluimos por inducción que:
-
-```math
-\forall n \in \mathbb{N} \setminus \{0\} : P_f(\text{List}(a_1, a_2, \ldots, a_n)) == f(\text{List}(a_1, a_2, \ldots, a_n))
-```
-
-## 2. Argumentar la corrección de programas iterativos
-
-Para argumentar la corrección de programas iterativos, se debe formalizar cómo
-es la iteración. Esto implica definir:
-
-- Cómo se representa un estado de la iteración, $s$.
-- Cuál es el estado inicial, $s_0$.
-- Cuál es el estado final (o cómo se reconoce que un estado es final): $s_f$.
-- Qué condición (o predicado) cumple todo estado: $\text{Inv}(s)$ (invariante
-  de la iteración).
-- El mecanismo para pasar de un estado al siguiente: $\text{transformar}(s)$.
-  Si $s_i$ es el estado $i$, entonces $\text{transformar}(s_i) = s_{i+1}$.
-
-Un programa iterativo tiene la siguiente forma:
-
-```scala
-def Pf(a: A): B = { // Pf recibe a de tipo A, y devuelve f(a) de tipo B
-  def Pf_iter(s: Estado): B =
-    if (esFinal(s)) respuesta(s) else Pf_iter(transformar(s))
-  Pf_iter(s0)
-}
-```
-
-Demostración de corrección:
-
-- $\text{Inv}(s_0)$: el estado inicial cumple la condición invariante.
-- Si $(s_i \neq s_f \land \text{Inv}(s_i)) \rightarrow \text{Inv}(\text{transformar}(s_i))$:
-  el nuevo estado cumple la condición invariante si el estado anterior la
-  cumplía.
-- De lo anterior se concluye $\text{Inv}(s_f)$, es decir, el estado final
-  cumple la condición invariante. Luego,
-  $\text{Inv}(s_f) \rightarrow \text{respuesta}(s_f) == f(a)$.
-- Finalmente, demostrar que siempre se llega al estado final $s_f$. Esto
-  implica que
-  $P_f(a) == \text{iter}(s_0) == \text{respuesta}(s_f) == f(a)$.
-
-### Ejemplo: factorial iterativo
-
-Considere el siguiente programa iterativo en Scala para calcular la función
-factorial:
-
-```scala
-def Pf(n: Int): Int = { // Pf recibe n de tipo Int, y devuelve n! de tipo Int
-  def Pf_iter(i: Int, n: Int, ac: Int): Int =
-    if (i > n) ac else Pf_iter(i + 1, n, i * ac)
-  Pf_iter(1, n, 1)
-}
-```
-
-Este programa implementa el siguiente proceso iterativo:
-
-- Un estado $s = (i, n, ac)$.
-- El estado inicial es $s_0 = (1, n, 1)$.
-- $(i, n, ac)$ es final si $i > n$, o lo que es lo mismo, si $i = n + 1$.
-- La invariante de ciclo es
-  $\text{Inv}(i, n, ac) \equiv i \leq n + 1 \land ac = (i-1)!$.
-  La invariante de ciclo es una relación que SIEMPRE se cumple en el ciclo.
-- $\text{transformar}((i, n, ac)) = (i+1, n, i \ast ac)$.
-
-Ahora, demostramos los puntos mencionados:
-
-**1.** $\text{Inv}(s_0)$: el estado inicial cumple la condición invariante.
-
-```math
-s_0 = (1, n, 1) \implies 1 \leq n + 1 \land 1 = 0!
-```
-
-**2.** La invariante se mantiene con la transformación de estados,
-$(s_i \neq s_f \land \text{Inv}(s_i)) \rightarrow \text{Inv}(\text{transformar}(s_i))$:
-
-1. Primer cambio, $i = i + 1$, lo que implica $ac = ((i+1) - 1)! = i!$.
-2. Segundo cambio, $ac = i \ast ac$, entonces $ac = (i - 1)! \ast i = i!$.
-3. Como se puede ver en ambos cambios indicados en la transformación, la
-   invariante se mantiene.
-
-**3.** $\text{Inv}(s_f) \rightarrow \text{respuesta}(s_f) == f(a)$
-
-```math
-(n + 1 \leq n + 1) \land ac = ((n+1)-1)! \rightarrow ac == n!
-```
-
-**4.** En cada paso, la componente $i$ del estado incrementa, acercándose a $n+1$.
-Después de $n$ iteraciones, se alcanza $n+1$.
-
-Esto implica que $P_f(n) == \text{iter}(1, n, 1) == n!$
-
-### Ejemplo: el máximo de una lista
-
-Se desea calcular el máximo de una lista de enteros positivos, no vacía. Sea
-$f : \text{List}[\mathbb{N}] \to \mathbb{N}$ la función que calcula ese valor.
-Y sea $P_f$ el siguiente programa en Scala:
-
-```scala
-def maxIt(l: List[Int]): Int = {
-  def maxAux(max: Int, l: List[Int]): Int = {
-    if (l.isEmpty) max
-    else maxAux(math.max(max, l.head), l.tail)
+def indiceInvertido(hs: Vector[Huella]): Indice =
+  hs.indices.foldLeft(Map.empty[Fragmento, Set[Int]]) { (mapa, i) =>
+    hs(i).foldLeft(mapa) { (acc, frag) =>
+      val docs = acc.getOrElse(frag, Set.empty[Int]) + i
+      acc.updated(frag, docs)
+    }
   }
-  maxAux(l.head, l.tail)
+```
+
+### Formalización Iterativa
+
+Sea $hs = \langle H_0, H_1, \dots, H_{n-1} \rangle$ el vector de huellas de longitud $n$. Definimos la función especificación matemática:
+$$f(hs) = \{ g \mapsto \{ m \in \{0, \dots, n-1\} \mid g \in H_m \} \}$$
+
+Modelamos la ejecución como un proceso iterativo externo sobre el índice de documento $i \in \{0, \dots, n\}$:
+* **Estado:** $s = (i, \text{mapa})$, donde $0 \le i \le n$ y $\text{mapa} : \text{Indice}$.
+* **Estado inicial:** $s_0 = (0, \emptyset)$.
+* **Estado final:** $s_f = (n, \text{mapa}_f)$ (cuando se agota el rango `0 until n`).
+* **Invariante de ciclo $\text{Inv}(i, \text{mapa})$:**
+  $$\text{Inv}(i, \text{mapa}) \equiv (0 \le i \le n) \land \forall g : \text{mapa}.\text{getOrElse}(g, \emptyset) = \{ m \in \{0, \dots, i-1\} \mid g \in H_m \}$$
+
+### Demostración de Corrección
+
+1. **Invariante en el estado inicial ($\text{Inv}(s_0)$):**
+   Para $i = 0$ y $\text{mapa} = \emptyset$, el rango $\{0, \dots, -1\} = \emptyset$. Para todo fragmento $g$, $\emptyset.\text{getOrElse}(g, \emptyset) = \emptyset = \{ m \in \emptyset \mid g \in H_m \}$. Se cumple $\text{Inv}(s_0)$.
+
+2. **Preservación de la invariante ($\text{Inv}(s_i) \implies \text{Inv}(s_{i+1})$):**
+   Supóngase que $\text{Inv}(i, \text{mapa})$ se cumple antes de procesar el documento $i < n$. El ciclo interno `hs(i).foldLeft(mapa)` recorre cada fragmento $g \in H_i$ exactamente una vez (por ser $H_i$ un conjunto `Set[Fragmento]`) y actualiza:
+   $$\text{acc}' = \text{acc}.\text{updated}(g, \; \text{acc}.\text{getOrElse}(g, \emptyset) \cup \{i\})$$
+  * Si $g \in H_i$, se añade el índice $i$ al conjunto asociado a $g$, pasando de $\{ m < i \mid g \in H_m \}$ a $\{ m \le i \mid g \in H_m \}$.
+  * Si $g \notin H_i$, el conjunto asociado a $g$ no se altera, manteniendo $\{ m \le i \mid g \in H_m \}$.
+
+   Al terminar el recorrido finito de $H_i$, se alcanza el estado $s_{i+1} = (i + 1, \text{mapa}')$ que satisface $\text{Inv}(i+1, \text{mapa}')$.
+
+3. **Conclusión en el estado final ($\text{Inv}(s_f) \implies \text{respuesta}(s_f) == f(hs)$):**
+   Al finalizar las $n$ iteraciones ($i = n$), la invariante garantiza:
+   $$\forall g : \text{mapa}_f.\text{getOrElse}(g, \emptyset) = \{ m \in \{0, \dots, n-1\} \mid g \in H_m \} = f(hs)[g]$$
+   Dado que solo se insertan claves $g$ que pertenecen al menos a un $H_m$, no existen claves con conjuntos vacíos en $\text{mapa}_f$.
+
+4. **Terminación:**
+   Tanto `hs.indices` ($n$ elementos) como cada huella $H_i$ (finita por el Teorema 1) son colecciones finitas, garantizando la terminación en exactamente $\sum_{i=0}^{n-1} \vert{}H_i\vert{}$ pasos internos. Por tanto, `indiceInvertido` es correcta. $\blacksquare$
+
+---
+
+## Corrección de la Versión Paralela
+
+Para demostrar la corrección de la versión paralela, probamos que cada función paralela es extensionalmente equivalente a su contraparte secuencial (referencialmente transparente y libre de condiciones de carrera gracias a estructuras inmutables).
+
+### Corrección de `fusionar`
+
+```scala
+def fusionar(i1: Indice, i2: Indice): Indice = {
+  val (mayor, menor) = if (i1.size >= i2.size) (i1, i2) else (i2, i1)
+  menor.foldLeft(mayor) { case (acc, (frag, docs)) =>
+    acc.updated(frag, acc.getOrElse(frag, Set.empty[Int]) ++ docs)
+  }
 }
 ```
 
-Este programa implementa el siguiente proceso iterativo:
+* **Especificación matemática:**
+  $$f_{\text{merge}}(I_1, I_2) = \{ g \mapsto I_1.\text{getOrElse}(g, \emptyset) \cup I_2.\text{getOrElse}(g, \emptyset) \mid g \in \text{dom}(I_1) \cup \text{dom}(I_2) \}$$
+* **Demostración iterativa:**
+  Por la conmutatividad de la unión de conjuntos ($A \cup B = B \cup A$), elegir `(mayor, menor)` es equivalente a fusionar cualquier par $(A, B)$ donde $A = \text{mayor}$ y $B = \text{menor}$.
+  * **Estado:** $s = (R, \text{acc})$, donde $R \subseteq B$ son las parejas pendientes de procesar y $\text{acc}$ es el mapa acumulado.
+  * **Estado inicial:** $s_0 = (B, A)$.
+  * **Invariante $\text{Inv}(R, \text{acc})$:**
+    $$\forall g : \text{acc}.\text{getOrElse}(g, \emptyset) = A.\text{getOrElse}(g, \emptyset) \cup (B \setminus R).\text{getOrElse}(g, \emptyset)$$
+  * **Paso iterativo:** Al extraer $(g_0, D_0) \in R$, el nuevo acumulador asigna a $g_0$ el valor $\text{acc}.\text{getOrElse}(g_0, \emptyset) \cup D_0$, incorporando $g_0$ a $B \setminus R'$.
+  * **Estado final ($R = \emptyset$):** $\text{acc}_f[g] = A.\text{getOrElse}(g, \emptyset) \cup B.\text{getOrElse}(g, \emptyset) = f_{\text{merge}}(I_1, I_2)[g]$. Como $B$ es finito, el ciclo termina. $\blacksquare$
 
-- Un estado $s = (max, l)$ donde $l = \text{List}(a_i, a_{i+1}, \ldots, a_k)$
-  es una cola de $L$.
-- El estado inicial es
-  $s_0 = (L.\text{head}, L.\text{tail}) = (a_1, \text{List}(a_2, \ldots, a_k))$.
-- $s = (max, l)$ es final si $l$ es vacía.
-- $\text{Inv}(max, l) \equiv l = \text{List}(a_i, a_{i+1}, \ldots, a_k) \land max = f(\text{List}(a_1, a_2, \ldots, a_{i-1}))$.
-- $\text{transformar}((max, l)) = (nmax, l.\text{tail})$ donde $nmax = max$ si
-  $max \geq l.\text{head}$, y $nmax = l.\text{head}$ si no.
+### Corrección de `indiceInvertidoPar`
 
-Demostración de los puntos:
-
-**1.** $\text{Inv}(s_0)$: el estado inicial cumple la condición invariante.
-
-```math
-s_0 = (a_1, \text{List}(a_2, \ldots, a_k)) \implies a_1 = f(\text{List}(a_1))
+```scala
+def indiceInvertidoPar(hs: Vector[Huella]): Indice = {
+  val corte = math.max(16, hs.length / 8)
+  def construir(sub: Vector[Huella]): Indice =
+    if (sub.length <= corte) indiceInvertido(sub)
+    else {
+      val mitad = sub.length / 2
+      val (izq, der) = sub.splitAt(mitad)
+      val (idxIzq, idxDer) = parallel(construir(izq), construir(der))
+      val idxDerDesplazado = idxDer.map {
+        case (frag, docs) => (frag, docs.map(_ + mitad))
+      }
+      fusionar(idxIzq, idxDerDesplazado)
+    }
+  construir(hs)
+}
 ```
 
-**2.** $(s_i \neq s_f \land \text{Inv}(s_i)) \rightarrow \text{Inv}(\text{transformar}(s_i))$
+Demostramos por inducción fuerte sobre la longitud $m = \vert{}\text{sub}\vert{}$ que $\forall \text{sub} \in \text{Vector}[\text{Huella}] : \text{construir}(\text{sub}) == \text{indiceInvertido}(\text{sub})$.
 
-```math
-\neg\, l.\text{isEmpty} \land l = \text{List}(a_i, a_{i+1}, \ldots, a_k) \land max = f(\text{List}(a_1, a_2, \ldots, a_{i-1}))
+* **Caso base ($m \le \text{corte}$):**
+  Por definición de `construir`, cuando $\vert{}\text{sub}\vert{} \le \text{corte}$ se retorna directamente `indiceInvertido(sub)`. La igualdad se cumple trivialmente.
+* **Paso inductivo ($m > \text{corte}$):**
+  * **Hipótesis de Inducción (HI):** Para todo subvector $v$ con $\vert{}v\vert{} < m$, se cumple $\text{construir}(v) == \text{indiceInvertido}(v)$.
+  * Como $m > \text{corte} \ge 16$, entonces $\text{mitad} = \lfloor m/2 \rfloor \ge 8$, por lo que $\vert{}\text{izq}\vert{} = \text{mitad} < m$ y $\vert{}\text{der}\vert{} = m - \text{mitad} < m$.
+  * Dado que `izq` y `der` son estructuras inmutables y `construir` es pura, la ejecución concurrente `parallel(construir(izq), construir(der))` no presenta efectos secundarios ni interferencias de memoria (Prokopec, Cap. 4), retornando el mismo par que su evaluación secuencial.
+  * Aplicando la HI sobre ambas mitades:
+    1. $\text{idxIzq} = \text{indiceInvertido}(\text{izq}) = \{ g \mapsto \{ r \in [0, \text{mitad}-1] \mid g \in \text{sub}(r) \} \}$.
+    2. $\text{idxDer} = \text{indiceInvertido}(\text{der}) = \{ g \mapsto \{ r \in [0, m - \text{mitad} - 1] \mid g \in \text{sub}(\text{mitad} + r) \} \}$.
+  * Al aplicar el desplazamiento `docs.map(_ + mitad)` sobre `idxDer`, sustituimos $j = r + \text{mitad}$:
+    $$\text{idxDerDesplazado} = \{ g \mapsto \{ j \in [\text{mitad}, m - 1] \mid g \in \text{sub}(j) \} \}$$
+  * Finalmente, por la corrección demostrada de `fusionar`, para todo fragmento $g$:
+    $$\begin{aligned} \text{fusionar}(\text{idxIzq}, \text{idxDerDesplazado})[g] &= \{ j \in [0, \text{mitad}-1] \mid g \in \text{sub}(j) \} \cup \{ j \in [\text{mitad}, m - 1] \mid g \in \text{sub}(j) \} \\  &= \{ j \in [0, m - 1] \mid g \in \text{sub}(j) \} \\  &= \text{indiceInvertido}(\text{sub})[g] \end{aligned}$$
+
+Por inducción fuerte, `indiceInvertidoPar(hs) == indiceInvertido(hs)`.
+
+```mermaid
+graph TD
+    Sub["sub[0 .. m-1]"] --> Split["splitAt(mitad)"]
+    Split --> Izq["izq = sub[0 .. mitad-1]<br/>Índices locales: 0 .. mitad-1"]
+    Split --> Der["der = sub[mitad .. m-1]<br/>Índices locales: 0 .. m-mitad-1"]
+    Izq --> HI1["HI: indiceInvertido(izq)"]
+    Der --> HI2["HI: indiceInvertido(der)"]
+    HI2 --> Shift["Desplazamiento (+ mitad)<br/>Índices globales: mitad .. m-1"]
+    HI1 --> Merge["fusionar(idxIzq, idxDerDesplazado)"]
+    Shift --> Merge
+    Merge --> Res["indiceInvertido(sub)<br/>Índices globales: 0 .. m-1"]
 ```
 
-```math
-\rightarrow l.\text{tail} = \text{List}(a_{i+1}, \ldots, a_k) \land nmax = f(\text{List}(a_1, \ldots, a_i))
-```
+### Corrección de `detectarDirectoPar` y `detectarConIndicePar`
 
-**3.** $\text{Inv}(s_f) \rightarrow \text{respuesta}(s_f) == f(a)$
+La corrección de las funciones de alto nivel se deduce por composición ecuacional de funciones puras:
 
-```math
-\text{Inv}((max, \text{List}())) \rightarrow max = f(\text{List}(a_1, \ldots, a_k))
-```
+1. **Lemas auxiliares de preservación de orden (Inducción estructural sobre vectores):**
+  * `huellasPar(c, k) == huellas(c, k)`:
+    * **Base ($|c| \le \text{corte}$):** Retorna `huellas(c, k)`.
+    * **Inducción:** Si $c = \text{izq} \mathbin{+\!+} \text{der}$, por HI `construir(izq) == huellas(izq, k)` y `construir(der) == huellas(der, k)`. Dado que `map` es un homomorfismo respecto a la concatenación de vectores ($\text{map}(f, A \mathbin{+\!+} B) == \text{map}(f, A) \mathbin{+\!+} \text{map}(f, B)$), se cumple `hIzq ++ hDer == huellas(c, k)`.
+  * `similitudesPar(hs, ps, corte) == similitudes(hs, ps)`:
+    * **Base ($|ps| \le \max(1, \text{corte})$):** Retorna `similitudes(hs, ps)`.
+    * **Inducción:** Si $ps = \text{izq} \mathbin{+\!+} \text{der}$, por HI ambas mitades producen `similitudes(hs, izq)` y `similitudes(hs, der)`. Por distributividad de `map` sobre `++`, la concatenación `mIzq ++ mDer` preserva exactamente el orden original de `ps`, igualando a `similitudes(hs, ps)`.
 
-**4.** En cada paso, la lista $l$ se reduce, acercándose a ser vacía. Después de
-$k$ iteraciones, $l = \text{List}()$.
+2. **Sustitución ecuacional en `detectarDirectoPar`:**
+   $$\begin{aligned}
+   \text{detectarDirectoPar}(c, k, \tau, p, \text{corte}) &= \text{ranking}(\text{similitudesPar}(\text{huellasPar}(c, k), \text{parejas}(|c|), \text{corte}), \tau, p) \\
+   &= \text{ranking}(\text{similitudes}(\text{huellas}(c, k), \text{parejas}(|c|)), \tau, p) \\
+   &= \text{detectarDirecto}(c, k, \tau, p) \quad \blacksquare
+   \end{aligned}$$
 
-Esto implica que $P_f(L) == \text{maxAux}(L.\text{head}, L.\text{tail}) == f(L)$
+3. **Sustitución ecuacional en `detectarConIndicePar`:**
+   $$\begin{aligned}
+   \text{detectarConIndicePar}(c, k, \tau, p, \text{corte}) &= \text{ranking}(\text{similitudesPar}(\text{huellasPar}(c, k), \text{parejasCandidatas}(\text{indiceInvertidoPar}(\text{huellasPar}(c, k))), \text{corte}), \tau, p) \\
+   &= \text{ranking}(\text{similitudes}(\text{huellas}(c, k), \text{parejasCandidatas}(\text{indiceInvertido}(\text{huellas}(c, k)))), \tau, p) \\
+   &= \text{detectarConIndice}(c, k, \tau, p) \quad \blacksquare
+   \end{aligned}$$
