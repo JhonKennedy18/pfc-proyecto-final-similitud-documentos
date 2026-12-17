@@ -528,7 +528,7 @@ Sea $H = \texttt{huellas}(C, k)$, $P_{\text{all}} = \texttt{parejas}(|C|)$ y $P_
 
 ---
 
-## 3. Casos de prueba propios implementados (96 pruebas en `SimilitudPropiosTest.scala` y 10 en `SimilitudParPropiosTest.scala`)
+## 3. Casos de prueba propios implementados (106 pruebas en `SimilitudPropiosTest.scala`)
 
 En total son 106 pruebas propias, con al menos 5 casos por función. Todas las pruebas se ejecutan automáticamente mediante `./gradlew test` y son distintas de las pruebas de contrato y de los ejemplos 1 y 2 del enunciado:
 
@@ -548,8 +548,8 @@ En total son 106 pruebas propias, con al menos 5 casos por función. Todas las p
 | `detectarConIndice` | `detectarConIndice 1` a `detectarConIndice 6` | Corpus vacío o unitario, cadena de parejas adyacentes, truncado a $p$, sin fragmentos compartidos, pareja con varios fragmentos comunes y corpus al azar. |
 | `fusionar` | `fusionar - caso propio 1` a `5` | Claves disjuntas, unión de conjuntos, elemento neutro, conmutativa y asociativa. |
 | `indiceInvertidoPar` | `indiceInvertidoPar - caso propio 1` a `5` | Vacío y un solo elemento, desplazamiento con $n=40$, tamaños impares $n=37$, huellas vacías intercaladas y equivalencia con `indiceInvertido` en 100 documentos. |
-| `huellasPar` (`SimilitudParPropiosTest.scala`) | `huellasPar 1` a `huellasPar 5` | Corpus vacío, un documento, orden con tamaños distintos, coincidencia con `huellas` en 64 documentos y varios $k$, y documentos cortos en su lugar. |
-| `similitudesPar` (`SimilitudParPropiosTest.scala`) | `similitudesPar 1` a `similitudesPar 5` | Sin parejas y cualquier corte, cortes menores que 1, orden de `ps` no lexicográfico, 780 parejas con cortes 1, 7, 64 y 1000, y parejas repetidas. |
+| `huellasPar` | `huellasPar 1` a `huellasPar 5` | Corpus vacío y unitario, corpus grande ($n=40$) con orden preservado, tamaño impar ($n=27$), documentos cortos/vacíos intercalados ($n=20$) y repeticiones internas ($n=18$). |
+| `similitudesPar` | `similitudesPar 1` a `similitudesPar 5` | Vector de parejas vacío, conservación de orden no lexicográfico, invarianza ante cortes ($1, 4, 16, 64, 500$) en $300$ parejas, protección con `corte <= 0` y huellas vacías en $n=30$. |
 | `detectarDirectoPar` | `detectarDirectoPar - caso propio 1` a `5` | Similitudes exactas, copia en primer lugar, invarianza ante el corte (1, 4, 16, 64), desempate y truncado, y corpus vacío o con documentos cortos. |
 | `detectarConIndicePar` | `detectarConIndicePar - caso propio 1` a `5` | Coincidencia con las demás versiones, copia en primer lugar con $n=35$, equivalencia con 50 documentos, invarianza ante el corte y documentos disjuntos. |
 
@@ -622,7 +622,7 @@ Los valores esperados de los casos concretos se calcularon por separado con una 
 
 #### Cómo se verificó que las pruebas sirven
 
-Además de comprobar que pasan, se comprobó que fallan cuando el código está mal. Se introdujeron 8 errores a propósito: una condición de `fragmentos` desfasada en uno, un `fragmentos` que arranca en 1, una `huella` que se queda con solo 3 fragmentos, una `jaccard` que no resta la intersección, una `jaccard` sin el caso vacío, una `normalizar` sin minúsculas, una `normalizar` sin filtrar vacíos y una `huellas` en orden inverso. Las pruebas detectaron los 8. También se compararon `normalizar`, `fragmentos` y `jaccard` con la implementación de referencia en 1200 casos al azar, sin ninguna diferencia. Las 10 pruebas de `SimilitudParPropiosTest.scala` se comprobaron igual: detectaron las dos mitades unidas al revés, la mitad derecha perdida y un `corte` menor que 1 sin protección, que provoca un `StackOverflowError`.
+Además de comprobar que pasan, se comprobó que fallan cuando el código está mal. Se introdujeron 8 errores a propósito: una condición de `fragmentos` desfasada en uno, un `fragmentos` que arranca en 1, una `huella` que se queda con solo 3 fragmentos, una `jaccard` que no resta la intersección, una `jaccard` sin el caso vacío, una `normalizar` sin minúsculas, una `normalizar` sin filtrar vacíos y una `huellas` en orden inverso. Las pruebas detectaron los 8. También se compararon `normalizar`, `fragmentos` y `jaccard` con la implementación de referencia en 1200 casos al azar, sin ninguna diferencia. Las 10 pruebas de `huellasPar` y `similitudesPar` se comprobaron igual: detectaron las dos mitades unidas al revés, la mitad derecha perdida y un `corte` menor que 1 sin protección, que provoca un `StackOverflowError`.
 
 
 ---
