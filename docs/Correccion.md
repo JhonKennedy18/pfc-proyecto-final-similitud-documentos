@@ -1,5 +1,16 @@
 # Informe de Corrección
 
+## Integrantes
+
+| Nombre completo | Código |
+|---|---|
+| Jhon Kennedy Isaza Velez | 2559887 |
+| Emerson Erney Cuarán Lagos | 2559806 |
+| Juan Pablo Pillimue Hurtado | 2477332 |
+| Jhon Alex Rodríguez Benítez | 2669388 |
+
+---
+
 ## 1. Argumentación de corrección por función
 ---
 ## Cota superior de la cardinalidad de la huella

@@ -1,5 +1,16 @@
 # Informe de Procesos
 
+## Integrantes
+
+| Nombre completo | Código |
+|---|---|
+| Jhon Kennedy Isaza Velez | 2559887 |
+| Emerson Erney Cuarán Lagos | 2559806 |
+| Juan Pablo Pillimue Hurtado | 2477332 |
+| Jhon Alex Rodríguez Benítez | 2669388 |
+
+---
+
 ## 1. Enfoque funcional y uso de funciones de alto orden
 
 Las cinco funciones encargadas de construir parejas, calcular similitudes, indexar fragmentos, filtrar candidatas y generar el ranking se diseñaron bajo programación funcional pura:
