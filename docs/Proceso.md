@@ -1,16 +1,5 @@
 # Informe de Procesos
 
-## Integrantes
-
-| Nombre completo | Código |
-|---|---|
-| Jhon Kennedy Isaza Velez | 2559887 |
-| Emerson Erney Cuarán Lagos | 2559806 |
-| Juan Pablo Pillimue Hurtado | 2477332 |
-| Jhon Alex Rodríguez Benítez | 2669388 |
-
----
-
 ## 1. Enfoque funcional y uso de funciones de alto orden
 
 Las cinco funciones encargadas de construir parejas, calcular similitudes, indexar fragmentos, filtrar candidatas y generar el ranking se diseñaron bajo programación funcional pura:
@@ -216,6 +205,254 @@ def ranking(ss: Vector[Medicion], umbral: Double, p: Int): Vector[Medicion] =
 - Tras `filter(_._3 >= 0.5)`: `Vector((1, 2, 0.5), (0, 1, 0.5), (0, 2, 0.8))`.
 - Tras `sortBy((-sim, i, j))`: `Vector((0, 2, 0.8), (0, 1, 0.5), (1, 2, 0.5))`.
 - Tras `take(2)`: `Vector((0, 2, 0.8), (0, 1, 0.5))`.
+
+---
+
+**Nota sobre las secciones 7 a 11.** Describen los procesos de `normalizar`, `fragmentos`, `huella`, `huellas` y `jaccard`. Los valores de todos los ejemplos salen de ejecutar el código entregado. De estas cinco funciones solo `fragmentos` es recursiva, así que es la única con una pila de llamadas que mostrar paso a paso; la pila sale de una copia de la función a la que solo se le agregó una línea que imprime el estado en cada llamada, y esa copia dio el mismo resultado que la función entregada. En las otras cuatro el proceso es una composición de funciones de alto orden y se muestra con el valor que sale de cada etapa.
+
+## 1. `normalizar`: una tubería de funciones de alto orden
+
+```scala
+def normalizar(texto: String): Vector[String] = {
+  val enMinusculas = texto.toLowerCase(java.util.Locale.ROOT)
+  val separado = enMinusculas.map(c => if (c.isLetterOrDigit) c else ' ')
+  separado.split(' ').toVector.filter(_.nonEmpty)
+}
+```
+
+La función no tiene estado ni ciclos. Es una tubería: cada etapa recibe un valor inmutable y produce otro nuevo. `map` y `filter` son las funciones de alto orden; reciben la regla como argumento (`c => if (c.isLetterOrDigit) c else ' '` y `_.nonEmpty`) y la aplican a cada elemento.
+
+```mermaid
+flowchart LR
+    A["texto"] --> B["toLowerCase(Locale.ROOT)"]
+    B --> C["map: lo que no es letra ni dígito pasa a espacio"]
+    C --> D["split por espacio"]
+    D --> E["toVector"]
+    E --> F["filter: quita las cadenas vacías"]
+    F --> G["Vector de palabras"]
+```
+
+Ejecución con el texto `"¡Hola,  Mundo! 2da-vez"` (hay dos espacios después de la coma):
+
+| Etapa | Valor |
+|---|---|
+| `toLowerCase` | `[¡hola,  mundo! 2da-vez]` |
+| `map` | `[ hola   mundo  2da vez]` |
+| `split(' ')` | `Vector("", "hola", "", "", "mundo", "", "2da", "vez")` |
+| `filter(_.nonEmpty)` | `Vector("hola", "mundo", "2da", "vez")` |
+
+Hay tres decisiones de diseño que explican la forma de la función:
+
+- **Convertir en espacio y luego partir.** Así hay una sola regla (qué es un carácter válido) y el separador es siempre el mismo. Es lo que dice el comentario del enunciado: reemplazar por espacio todo carácter que no sea letra o dígito y partir en palabras.
+- **El `filter` final es necesario.** Como se ve en la tabla, `split` deja cadenas vacías cuando hay separadores seguidos o al comienzo del texto. Sin `filter` el resultado tendría palabras vacías.
+- **`Locale.ROOT`.** Sin esa opción, `toLowerCase` depende del idioma del computador: en turco, por ejemplo, la `I` mayúscula se convierte en `ı`. Con `ROOT` el resultado es el mismo en todos los equipos.
+
+La regla de qué es "letra o dígito" la define `isLetterOrDigit` de Java, no el enunciado. De eso se desprenden tres límites que se comprobaron ejecutando la función:
+
+| Entrada | Resultado | Por qué |
+|---|---|---|
+| `"İstanbul"` | `Vector(i, stanbul)` | al pasar a minúscula, `İ` se convierte en `i` más un punto combinante, y ese punto no es letra |
+| `"𝐀bc"` | `Vector(bc)` | `𝐀` está fuera del plano básico de Unicode y ocupa dos `Char`, ninguno de los cuales es letra |
+| `"x² y3"` | `Vector(x, y3)` | `²` no es un dígito para Java |
+
+## 2. `fragmentos`: recursión de cola
+
+```scala
+def fragmentos(ts: Vector[String], k: Int): Vector[Fragmento] = {
+  @scala.annotation.tailrec
+  def desde(i: Int, acc: Vector[Fragmento]): Vector[Fragmento] =
+    if (ts.length - i < k) acc
+    else desde(i + 1, acc :+ ts.slice(i, i + k))
+  if (k < 1) Vector() else desde(0, Vector())
+}
+```
+
+### 8.1 Por qué recursión de cola y qué casos tiene
+
+El enunciado pide que `fragmentos` se resuelva "de forma recursiva". La función auxiliar `desde(i, acc)` lleva dos datos:
+
+- `i`: la posición de la ventana que falta por tomar.
+- `acc`: los fragmentos que ya se tomaron, en orden.
+
+Tiene dos casos, que se excluyen entre sí:
+
+| Caso | Condición | Qué hace |
+|---|---|---|
+| **Base** | `ts.length - i < k`: ya no cabe una ventana completa desde `i` | devuelve `acc` |
+| **Recursivo** | `ts.length - i >= k`: todavía cabe una ventana | agrega la ventana `ts.slice(i, i + k)` al final de `acc` y se llama con `i + 1` |
+
+La llamada recursiva es lo último que hace el caso recursivo: no queda ninguna operación pendiente con su resultado. Por eso la función es de cola, y el compilador, con `@tailrec`, comprueba esa condición y falla si no se cumple. Lo que se acumula en `acc` viaja como argumento en lugar de quedar pendiente en la pila.
+
+La guarda `if (k < 1) Vector()` queda fuera de la recursión. El enunciado exige `k ≥ 1`; para valores menores la función devuelve el vector vacío en vez de fallar, y esto es una decisión propia, no del enunciado.
+
+### 8.2 La pila de llamadas, paso a paso
+
+Ejemplo: el documento $d_0$ del ejemplo 1 del enunciado, `Vector("el", "gato", "duerme", "en", "el", "sofa")`, con $k = 3$. Tiene $t = 6$ palabras, así que hay $t - k + 1 = 4$ fragmentos y la función se llama $5$ veces: cuatro con ventana y una de caso base.
+
+Salida de la ejecución, con `t-i` el número de palabras que quedan desde `i`:
+
+| Paso | Llamada activa | `t-i` | ¿`t-i < k`? | `acc` al entrar |
+|---|---|---|---|---|
+| 1 | `desde(0, ...)` | 6 | no | vacío |
+| 2 | `desde(1, ...)` | 5 | no | `<el,gato,duerme>` |
+| 3 | `desde(2, ...)` | 4 | no | `<el,gato,duerme>`, `<gato,duerme,en>` |
+| 4 | `desde(3, ...)` | 3 | no | los dos anteriores y `<duerme,en,el>` |
+| 5 | `desde(4, ...)` | 2 | **sí** | los tres anteriores y `<en,el,sofa>` |
+
+En el paso 5 se cumple el caso base y la función devuelve `acc`:
+
+```text
+[<el,gato,duerme>, <gato,duerme,en>, <duerme,en,el>, <en,el,sofa>]
+```
+
+Estado de la pila. En una recursión de cola, la llamada nueva reemplaza a la anterior, porque la anterior ya no tiene nada pendiente. Por eso en cada paso hay un solo `desde` activo:
+
+```mermaid
+sequenceDiagram
+    participant F as fragmentos(d0, 3)
+    participant P1 as desde(0, acc vacío)
+    participant P2 as desde(1, acc con 1 fragmento)
+    participant P3 as desde(2, acc con 2 fragmentos)
+    participant P4 as desde(3, acc con 3 fragmentos)
+    participant P5 as desde(4, acc con 4 fragmentos)
+
+    F->>P1: llamada inicial, k ≥ 1
+    P1->>P2: cola: 6-0 ≥ 3, agrega la ventana 0
+    P2->>P3: cola: 6-1 ≥ 3, agrega la ventana 1
+    P3->>P4: cola: 6-2 ≥ 3, agrega la ventana 2
+    P4->>P5: cola: 6-3 ≥ 3, agrega la ventana 3
+    P5-->>F: caso base: 6-4 < 3, devuelve acc
+```
+
+Cada flecha de cola reemplaza el marco anterior en lugar de apilarse sobre él; no hay marcos pendientes que esperen un resultado.
+
+### 8.3 Comprobación de que la pila no crece
+
+Se midió la profundidad real de la pila de la JVM en cada llamada, y se comparó con una versión lineal (no de cola) que se escribió solo para contrastar y que no forma parte de la entrega:
+
+```scala
+// contraste, no entregada: la ventana queda pendiente de la llamada que sigue
+def desde(i: Int): Vector[Fragmento] =
+  if (ts.length - i < k) Vector() else ts.slice(i, i + k) +: desde(i + 1)
+```
+
+| Paso | Profundidad de la pila, versión de cola | Profundidad de la pila, versión lineal |
+|---|---|---|
+| 1 (`i = 0`) | 5 | 5 |
+| 2 (`i = 1`) | 5 | 6 |
+| 3 (`i = 2`) | 5 | 7 |
+| 4 (`i = 3`) | 5 | 8 |
+| 5 (`i = 4`) | 5 | 9 |
+
+La versión de cola mantiene la profundidad constante, porque el compilador la convierte en un ciclo. La lineal agrega un marco por llamada: con $n$ fragmentos llega a $n + 1$ marcos pendientes. Con un documento de 200 000 palabras y $k = 3$, la versión lineal terminó con `StackOverflowError` y la entregada devolvió los 199 998 fragmentos (es una de las pruebas propias). Con documentos cortos las dos versiones devuelven el mismo vector.
+
+### 8.4 Los otros dos casos
+
+Documento más corto que $k$. Con `Vector("a", "b")` y $k = 3$ hay una sola llamada, que es de entrada y de caso base a la vez:
+
+| Paso | Llamada activa | `t-i` | ¿`t-i < k`? | Resultado |
+|---|---|---|---|---|
+| 1 | `desde(0, vacío)` | 2 | sí | vector vacío |
+
+Valor de $k$ fuera del dominio. Con $k = 0$ la guarda devuelve el vector vacío sin entrar a `desde`, es decir, sin ninguna llamada recursiva.
+
+### 8.5 Costo
+
+La función se llama $\max(0,\ t-k+1) + 1$ veces. Cada llamada agrega un elemento al final de un `Vector`, operación de costo efectivamente constante, y toma una ventana de a lo sumo $k$ palabras. El trabajo total es proporcional a $t \cdot k$.
+
+## 3. `huella` y `huellas`: composición y `map`
+
+```scala
+def huella(d: Documento, k: Int): Huella =
+  fragmentos(palabrasDoc(d), k).toSet
+
+def huellas(c: Corpus, k: Int): Vector[Huella] =
+  c.map(d => huella(d, k))
+```
+
+```mermaid
+flowchart LR
+    D["Documento: id y palabras"] --> P["palabrasDoc"]
+    P --> F["fragmentos con k"]
+    F --> S["toSet: quita los repetidos"]
+    S --> H["Huella"]
+    C["Corpus: n documentos"] --> M["map: aplica huella a cada documento"]
+    M --> V["Vector de n huellas, en el mismo orden"]
+```
+
+`huella` no define un proceso propio: reutiliza `fragmentos` y deja que `toSet` haga el trabajo que pide el enunciado, que un fragmento repetido cuente una sola vez. `huellas` es un `map`: aplica `huella` a cada documento sin modificar el corpus y devuelve un vector nuevo del mismo tamaño y en el mismo orden. Como cada documento se resume sin mirar a los demás, esa misma estructura es la que `huellasPar` reparte entre tareas.
+
+Ejecución sobre el ejemplo 1 del enunciado con $k = 3$:
+
+| Documento | Fragmentos que genera `fragmentos` | Tamaño de la huella |
+|---|---|---|
+| `d0` | 4 | 4 |
+| `d1` | 4 | 4 |
+| `d2` | 3 | 3 |
+
+Un caso donde `toSet` sí quita elementos: `Vector("a","b","a","b","a","b")` con $k = 2$ produce 5 fragmentos (`<a,b>`, `<b,a>`, `<a,b>`, `<b,a>`, `<a,b>`) pero la huella tiene tamaño 2.
+
+## 4. `jaccard`: contar la intersección y obtener la unión por resta
+
+```scala
+def jaccard(h1: Huella, h2: Huella): Double = {
+  val (menor, mayor) = if (h1.size <= h2.size) (h1, h2) else (h2, h1)
+  val interseccion = menor.count(mayor.contains)
+  val union = h1.size + h2.size - interseccion
+  if (union == 0) 0.0 else interseccion.toDouble / union
+}
+```
+
+```mermaid
+flowchart LR
+    A["h1 y h2"] --> B["elegir la huella menor"]
+    B --> C["count: cuántos elementos de la menor están en la mayor"]
+    C --> D["intersección"]
+    D --> E["unión = |h1| + |h2| - intersección"]
+    E --> F{"¿unión = 0?"}
+    F -- sí --> G["0.0"]
+    F -- no --> H["intersección / unión"]
+```
+
+El proceso hace tres cosas:
+
+1. **`count(mayor.contains)`** es la función de alto orden: recibe como argumento la pregunta "¿está este fragmento en la otra huella?" y cuenta los elementos para los que la respuesta es sí. Se recorre la huella menor y se consulta en la mayor, así que el recorrido es proporcional al tamaño de la menor.
+2. **La unión no se construye.** Como $|A \cup B| = |A| + |B| - |A \cap B|$, basta restar. Así se evita crear un conjunto nuevo.
+3. **El caso vacío** se resuelve antes de dividir. La unión vale cero solo cuando las dos huellas están vacías, y en ese caso el resultado es `0.0`.
+
+Ejecución sobre el ejemplo 2 del enunciado con $k = 3$:
+
+| Pareja | $\lvert A \rvert$ | $\lvert B \rvert$ | `interseccion` | `union` | Resultado |
+|---|---|---|---|---|---|
+| $(H_0, H_1)$ | 7 | 7 | 6 | 8 | `0.75` |
+| $(H_2, H_3)$ | 6 | 6 | 4 | 8 | `0.5` |
+| $(H_0, H_2)$ | 7 | 6 | 0 | 13 | `0.0` |
+
+Además, `jaccard(Set(), Set())` da `0.0` y `jaccard(H0, H0)` da `1.0`.
+
+## 5. Análisis del proceso seguido
+
+**Cómo se llegó a esta forma.** Primero se fijó, para cada función, la especificación del enunciado. Luego se eligió la técnica más simple que la cumpliera usando solo lo que permite el curso: valores inmutables, sin `var`, sin `while`, sin `return`. Las cuatro funciones que no piden recursión se resolvieron con funciones de alto orden de la biblioteca, que son más cortas y más fáciles de argumentar. La única que pide recursión explícita, `fragmentos`, se resolvió con recursión de cola.
+
+**Alternativas que se descartaron.**
+
+| Alternativa | Por qué no |
+|---|---|
+| `ts.sliding(k).toVector` para `fragmentos` | es más corta, pero el enunciado pide recursión |
+| Recursión lineal para `fragmentos` | el marco pendiente crece con cada fragmento (tabla de la sección 8.3) |
+| Recursión de cola que avanza con `tail` en lugar de un índice | funciona, pero con un índice el invariante se enuncia directamente en términos de $g_0, \ldots, g_{i-1}$ |
+| Construir la unión en `jaccard` | se evita con la resta, que además es la fórmula que sugiere el enunciado |
+| Solo ASCII en `normalizar` | el enunciado dice "letras y dígitos", y con ASCII la palabra "canción" se partiría en dos |
+
+**Qué se comprobó.** Se contrastaron los valores con un cálculo independiente en otro lenguaje, tanto los de las tablas de este informe como 1200 casos al azar de `normalizar`, `fragmentos` y `jaccard`, sin ninguna diferencia. Las pruebas propias de estas cinco funciones, en `SimilitudPropiosTest.scala`, detectaron los 8 errores que se introdujeron a propósito en el código (por ejemplo, un desfase de uno en la condición de `fragmentos` o una `jaccard` que no resta la intersección).
+
+**Conceptos del curso que aparecen aquí.**
+
+- *Inmutabilidad:* ninguna función modifica su entrada; `:+`, `map`, `toSet` y `filter` devuelven colecciones nuevas.
+- *Recursión de cola y modelo de sustitución:* `fragmentos` lleva su estado `(i, acc)` en los argumentos, y por eso cada llamada reemplaza a la anterior (sección 8.2).
+- *Funciones de alto orden:* `map`, `filter`, `count` y `toSet` reciben el comportamiento como argumento; la lógica de cada función se reduce a elegir cuáles combinar.
+- *Tipos como documentación:* `Fragmento`, `Huella` y `Documento` son alias de tipo, y las firmas dicen qué entra y qué sale de cada etapa.
+- *Separación para paralelizar:* `huellas` es un `map` sin dependencias entre documentos, y eso es lo que permite repartirlo después.
 
 ---
 
@@ -537,3 +774,231 @@ sequenceDiagram
     Main->>Rk: ranking(ss, 0.1, 10)
     Rk-->>Main: Vector((0,1,0.75), (2,3,0.5))
 ```
+
+---
+
+## Complemento: proceso de los detectores completos y de la recursión paralela (`huellasPar` y `similitudesPar`)
+
+### 1. Detectores completos (`detectarDirecto` y `detectarConIndice`)
+
+#### Definición del algoritmo
+
+Las funciones `detectarDirecto` y `detectarConIndice`, implementadas en `Similitud.scala`, utilizan composición funcional para calcular las similitudes entre documentos.
+
+**detectarDirecto:**
+
+```scala
+def detectarDirecto(c: Corpus, k: Int, umbral: Double,
+                    p: Int): Vector[Medicion] = {
+  val hs = huellas(c, k)
+  ranking(similitudes(hs, parejas(c.length)), umbral, p)
+}
+```
+
+**detectarConIndice:**
+
+```scala
+def detectarConIndice(c: Corpus, k: Int, umbral: Double,
+                      p: Int): Vector[Medicion] = {
+  val hs = huellas(c, k)
+  ranking(similitudes(hs, parejasCandidatas(indiceInvertido(hs))), umbral, p)
+}
+```
+
+- `c`: corpus de documentos.
+- `k`: tamaño de los fragmentos.
+- `umbral`: similitud mínima requerida.
+- `p`: cantidad máxima de resultados.
+- `hs`: huellas calculadas para los documentos.
+
+#### Explicación paso a paso
+
+Ambas funciones realizan tres operaciones principales:
+
+1. **Construcción de huellas:** `huellas(c, k)` obtiene los fragmentos de cada documento.
+2. **Cálculo de similitudes:** `similitudes` calcula la similitud de Jaccard entre las parejas seleccionadas.
+3. **Clasificación:** `ranking` filtra por umbral, ordena los resultados y selecciona los primeros `p`.
+
+La diferencia está en la generación de parejas:
+
+- `detectarDirecto` utiliza `parejas(c.length)` para generar todas las parejas posibles.
+- `detectarConIndice` utiliza `indiceInvertido` y `parejasCandidatas` para seleccionar únicamente parejas que comparten fragmentos.
+
+#### Ejemplo de ejecución
+
+Consideremos tres documentos con `k = 3`, umbral `0.2` y máximo de resultados `p = 5`.
+
+Las huellas obtenidas son:
+
+```scala
+hs(0) = {
+  <el, gato, duerme>,
+  <gato, duerme, en>,
+  <duerme, en, el>,
+  <en, el, sofa>
+}
+
+hs(1) = {
+  <el, gato, duerme>,
+  <gato, duerme, en>,
+  <duerme, en, la>,
+  <en, la, alfombra>
+}
+
+hs(2) = {
+  <la, lluvia, moja>,
+  <lluvia, moja, el>,
+  <moja, el, parque>
+}
+```
+
+**Ejecución de `detectarDirecto`:**
+
+Primero genera todas las parejas:
+
+```scala
+Vector((0, 1), (0, 2), (1, 2))
+```
+
+Después calcula sus similitudes:
+
+```scala
+Vector(
+  (0, 1, 0.3333...),
+  (0, 2, 0.0),
+  (1, 2, 0.0)
+)
+```
+
+Finalmente, aplica el umbral y retorna:
+
+```scala
+Vector((0, 1, 0.3333...))
+```
+
+**Ejecución de `detectarConIndice`:**
+
+El índice invertido identifica que los documentos `0` y `1` comparten fragmentos, por lo que genera:
+
+```scala
+Vector((0, 1))
+```
+
+Calcula su similitud y aplica el ranking:
+
+```scala
+Vector((0, 1, 0.3333...))
+```
+
+Ambas funciones producen el mismo resultado, pero `detectarConIndice` evita calcular las parejas que no comparten fragmentos.
+
+---
+
+### 2. Recursión paralela (`huellasPar` y `similitudesPar`)
+
+#### Definición del algoritmo
+
+Las funciones `huellasPar` y `similitudesPar`, implementadas en `SimilitudPar.scala`, utilizan **recursión en árbol mediante la estrategia divide y vencerás**.
+
+Su objetivo es dividir el trabajo en partes más pequeñas y procesarlas paralelamente mediante la primitiva `parallel` del paquete `common`.
+
+#### Funcionamiento de `huellasPar`
+
+La función divide el corpus de documentos utilizando un corte interno:
+
+$$
+corte=\max(1,\lfloor |c|/8\rfloor)
+$$
+
+Su ejecución sigue estos pasos:
+
+1. Comprueba el tamaño del subvector.
+2. Si es menor o igual al corte, ejecuta `huellas(sub, k)`.
+3. Si supera el corte, divide el vector en dos mitades mediante `splitAt`.
+4. Procesa ambas mitades con `parallel`.
+5. Une los resultados utilizando `++`, conservando el orden.
+
+**Caso base:**
+
+```scala
+if (sub.length <= corte)
+  huellas(sub, k)
+```
+
+Cuando se alcanza el tamaño establecido, termina la división y se ejecuta el cálculo secuencial.
+
+**Caso recursivo:**
+
+```scala
+val (izq, der) = sub.splitAt(sub.length / 2)
+
+val (hIzq, hDer) =
+  parallel(construir(izq), construir(der))
+
+hIzq ++ hDer
+```
+
+#### Funcionamiento de `similitudesPar`
+
+Esta función aplica la misma estrategia sobre el vector de parejas `ps`.
+
+**Caso base:**
+
+```scala
+if (ps.length <= math.max(1, corte))
+  similitudes(hs, ps)
+```
+
+Cuando el número de parejas no supera el corte, se ejecuta directamente la versión secuencial.
+
+**Caso recursivo:**
+
+Se divide el vector en dos partes, se procesan paralelamente y se concatenan los resultados mediante `++`.
+
+De esta manera, las operaciones continúan hasta alcanzar los casos base.
+
+---
+
+### 3. Árbol de llamados de `similitudesPar`
+
+#### Ejemplo de ejecución
+
+Consideremos seis parejas y un corte igual a `2`.
+
+La función divide el vector hasta que cada subvector contiene como máximo dos parejas.
+
+```mermaid
+graph TD
+    A["similitudesPar: 6 parejas"] --> B["Subvector izquierdo: 3"]
+    A --> C["Subvector derecho: 3"]
+
+    B --> D["Caso base: 1 pareja"]
+    B --> E["Caso base: 2 parejas"]
+
+    C --> F["Caso base: 1 pareja"]
+    C --> G["Caso base: 2 parejas"]
+
+    D --> H["Concatenación izquierda"]
+    E --> H
+
+    F --> I["Concatenación derecha"]
+    G --> I
+
+    H --> J["Resultado final"]
+    I --> J
+```
+
+Las ramas se procesan paralelamente y posteriormente se concatenan, conservando el orden original de las parejas.
+
+### 4. Diferencia entre ejecución secuencial y paralela
+
+- **Secuencial:** procesa las operaciones una después de otra.
+- **Paralela:** divide el trabajo y permite procesar diferentes partes simultáneamente.
+- **Divide y vencerás:** reduce el problema mediante divisiones sucesivas.
+- **Caso base:** detiene la división y ejecuta el procesamiento secuencial.
+
+Las versiones paralelas buscan mejorar la distribución del trabajo sin modificar los resultados de las versiones secuenciales.
+
+### 5. Conclusión
+
+Los detectores utilizan diferentes estrategias para identificar documentos similares, mientras que las funciones paralelas distribuyen el procesamiento mediante recursión en árbol. Ambas estrategias permiten optimizar el cálculo conservando los resultados y el orden de las operaciones.
